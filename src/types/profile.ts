@@ -1,0 +1,45 @@
+export type CandidateActiveEnrollment = {
+  id: string;
+  status: string;
+  joinedAt: string;
+  completedAt: string | null;
+  batchId: string;
+  batchCode: string;
+  batchName: string;
+  batchStatus: string;
+  campus: string | null;
+  startDate: string;
+  endDate: string | null;
+  mode: string;
+  programId: string;
+  programCode: string;
+  programName: string;
+  programType: string;
+  courseCode: string;
+  courseName: string;
+  trainerNames: string[];
+};
+
+export type CandidateProfile = {
+  userId: string;
+  id: string;
+  learnerCode: string;
+  fullName: string;
+  email: string;
+  phone?: string | null;
+  country?: string | null;
+  role: string;
+  pathway: string;
+  attendancePercentage: number;
+  averageScore: number;
+  readinessPercentage: number;
+  placementStatus: string;
+  recruiterSyncStatus: string;
+  programName: string | null;
+  batchCode: string | null;
+  campus: string | null;
+  trainerName: string | null;
+  softSkillsScore?: number;
+  latestSyncMessage?: string | null;
+  activeEnrollments: CandidateActiveEnrollment[];
+};
