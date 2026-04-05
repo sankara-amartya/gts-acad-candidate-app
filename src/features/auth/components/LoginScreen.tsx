@@ -23,17 +23,31 @@ export function LoginScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 980;
-  const { cancelTwoFactor, isTwoFactorRequired, resendTwoFactor, signIn, twoFactorMaskedEmail, verifyTwoFactor } = useAuth();
+  const {
+    cancelTwoFactor,
+    canUseBiometricUnlock,
+    hasBiometricSession,
+    isTwoFactorRequired,
+    requestPasswordReset,
+    resendTwoFactor,
+    signIn,
+    twoFactorMaskedEmail,
+    unlockWithBiometric,
+    verifyTwoFactor,
+  } = useAuth();
   const passwordInputRef = useRef<TextInput>(null);
   const twoFactorInputRef = useRef<TextInput>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [twoFactorCode, setTwoFactorCode] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
+  const [enableBiometricUnlock, setEnableBiometricUnlock] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const [formError, setFormError] = useState('');
+  const [formNotice, setFormNotice] = useState('');
   const [fieldErrors, setFieldErrors] = useState<LoginFieldErrors>({});
 
   useEffect(() => {
@@ -80,6 +94,10 @@ export function LoginScreen() {
       setFormError('');
     }
 
+    if (formNotice) {
+      setFormNotice('');
+    }
+
     clearFieldError('email');
   };
 
@@ -88,6 +106,10 @@ export function LoginScreen() {
 
     if (formError) {
       setFormError('');
+    }
+
+    if (formNotice) {
+      setFormNotice('');
     }
 
     clearFieldError('password');
@@ -100,16 +122,70 @@ export function LoginScreen() {
 
     setIsSubmitting(true);
     setFormError('');
+    setFormNotice('');
     setFieldErrors({});
 
     try {
-      await signIn({ email, password });
+      await signIn(
+        { email, password },
+        {
+          rememberMe,
+          enableBiometricUnlock,
+        }
+      );
     } catch (error) {
       if (error instanceof AuthServiceError) {
         setFormError(error.message);
         setFieldErrors(error.fieldErrors ?? {});
       } else {
         setFormError('Unable to sign in right now. Please try again.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleBiometricUnlock = async () => {
+    if (isSubmitting) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    setFormError('');
+    setFormNotice('');
+
+    try {
+      await unlockWithBiometric();
+    } catch (error) {
+      if (error instanceof Error) {
+        setFormError(error.message);
+      } else {
+        setFormError('Unable to unlock with biometrics right now.');
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    if (isSubmitting) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    setFormError('');
+    setFormNotice('');
+    setFieldErrors({});
+
+    try {
+      await requestPasswordReset(email);
+      setFormNotice('If an account exists with that email, password reset instructions have been sent.');
+    } catch (error) {
+      if (error instanceof AuthServiceError) {
+        setFormError(error.message);
+        setFieldErrors(error.fieldErrors ?? {});
+      } else {
+        setFormError('Unable to request a password reset right now. Please try again.');
       }
     } finally {
       setIsSubmitting(false);
@@ -209,8 +285,31 @@ export function LoginScreen() {
                 </View>
               ) : null}
 
+              {formNotice ? (
+                <View className="mt-5 flex-row items-start gap-3 rounded-[20px] border border-blue-100 bg-blue-50 px-4 py-3">
+                  <MaterialCommunityIcons name="information-outline" size={18} color="#1D4ED8" />
+                  <Text className="flex-1 text-sm leading-5 text-blue-700">{formNotice}</Text>
+                </View>
+              ) : null}
+
               {!isTwoFactorRequired ? (
                 <>
+                  {hasBiometricSession ? (
+                    <Pressable
+                      accessibilityLabel="Unlock with biometrics"
+                      accessibilityRole="button"
+                      accessibilityState={{ busy: isSubmitting, disabled: isSubmitting }}
+                      className={`mt-6 items-center rounded-[20px] border px-5 py-4 ${isSubmitting ? 'border-slate-200 bg-slate-100' : 'border-gts-primary/20 bg-white'}`}
+                      disabled={isSubmitting}
+                      onPress={handleBiometricUnlock}
+                    >
+                      <View className="flex-row items-center gap-2">
+                        <MaterialCommunityIcons name="fingerprint" size={18} color="#0D3B84" />
+                        <Text className="text-sm font-black uppercase tracking-[2px] text-gts-primary">Unlock with biometrics</Text>
+                      </View>
+                    </Pressable>
+                  ) : null}
+
                   <View className="mt-6 gap-4">
                     <View>
                       <Text className="mb-2 text-[11px] font-black uppercase tracking-[2px] text-slate-500">Email address</Text>
@@ -274,7 +373,58 @@ export function LoginScreen() {
                         </Pressable>
                       </View>
                       {fieldErrors.password ? <Text className="mt-2 text-xs font-medium text-red-600">{fieldErrors.password}</Text> : null}
+
+                      <Pressable
+                        accessibilityLabel="Request password reset"
+                        accessibilityRole="button"
+                        className="mt-3 self-end rounded-full px-2 py-1"
+                        disabled={isSubmitting}
+                        onPress={() => void handlePasswordReset()}
+                      >
+                        <Text className="text-[11px] font-black uppercase tracking-[1.5px] text-gts-primary">Forgot password?</Text>
+                      </Pressable>
                     </View>
+                  </View>
+
+                  <View className="mt-5 gap-3 rounded-[18px] border border-slate-200 bg-slate-50 px-4 py-3">
+                    <Pressable
+                      accessibilityLabel="Remember this device"
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: rememberMe }}
+                      className="flex-row items-center gap-2"
+                      onPress={() => {
+                        setRememberMe((currentValue) => {
+                          const nextValue = !currentValue;
+
+                          if (!nextValue) {
+                            setEnableBiometricUnlock(false);
+                          }
+
+                          return nextValue;
+                        });
+                      }}
+                    >
+                      <MaterialCommunityIcons name={rememberMe ? 'checkbox-marked-circle-outline' : 'checkbox-blank-circle-outline'} size={19} color="#0D3B84" />
+                      <Text className="flex-1 text-xs font-semibold leading-5 text-slate-600">Remember this device for faster sign in</Text>
+                    </Pressable>
+
+                    {canUseBiometricUnlock ? (
+                      <Pressable
+                        accessibilityLabel="Enable biometric unlock"
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked: enableBiometricUnlock, disabled: !rememberMe }}
+                        className={`flex-row items-center gap-2 ${rememberMe ? 'opacity-100' : 'opacity-50'}`}
+                        disabled={!rememberMe}
+                        onPress={() => setEnableBiometricUnlock((currentValue) => !currentValue)}
+                      >
+                        <MaterialCommunityIcons
+                          name={enableBiometricUnlock ? 'checkbox-marked-circle-outline' : 'checkbox-blank-circle-outline'}
+                          size={19}
+                          color="#0D3B84"
+                        />
+                        <Text className="flex-1 text-xs font-semibold leading-5 text-slate-600">Require biometrics to unlock saved session</Text>
+                      </Pressable>
+                    ) : null}
                   </View>
 
                   <Pressable

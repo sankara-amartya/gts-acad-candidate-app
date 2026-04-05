@@ -3,6 +3,7 @@
     "name": "gts-academy-candidate-app",
     "slug": "gts-academy-candidate-app",
     "version": "1.0.0",
+    "scheme": "gtscandidate",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

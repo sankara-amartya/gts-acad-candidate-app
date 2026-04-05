@@ -1,4 +1,4 @@
-import { AUTH_2FA_RESEND_PATH, AUTH_2FA_VERIFY_PATH, AUTH_LOGIN_PATH, AUTH_LOGOUT_PATH, USE_MOCK_AUTH } from '../constants/config';
+import { AUTH_2FA_RESEND_PATH, AUTH_2FA_VERIFY_PATH, AUTH_LOGIN_PATH, AUTH_LOGOUT_PATH, AUTH_PASSWORD_RESET_REQUEST_PATH, USE_MOCK_AUTH } from '../constants/config';
 import { getApiErrorMessage, requestApiJson } from '../lib/api-client';
 import {
   ApiFailure,
@@ -16,6 +16,8 @@ import {
 type AuthErrorKind = 'validation' | 'api' | 'network' | 'unsupported';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SEEDED_MOCK_EMAIL = 'amartyasankardas@gmai.com';
+const SEEDED_MOCK_PASSWORD = 'dev-password';
 
 export class AuthServiceError extends Error {
   readonly kind: AuthErrorKind;
@@ -74,8 +76,17 @@ function buildMockUser(email: string): AuthUser {
 async function loginWithMock(credentials: LoginCredentials) {
   await new Promise((resolve) => setTimeout(resolve, 650));
 
+  const normalizedEmail = credentials.email.trim().toLowerCase();
+
+  if (normalizedEmail !== SEEDED_MOCK_EMAIL || credentials.password !== SEEDED_MOCK_PASSWORD) {
+    throw new AuthServiceError('Invalid credentials. Use the seeded mock account to continue.', 'validation', {
+      email: 'Use amartyasankardas@gmai.com',
+      password: 'Use dev-password',
+    });
+  }
+
   return {
-    user: buildMockUser(credentials.email.trim().toLowerCase()),
+    user: buildMockUser(normalizedEmail),
     authenticatedAt: new Date().toISOString(),
     accessToken: null,
   } satisfies AuthSession;
@@ -207,5 +218,53 @@ export async function logoutUser() {
     });
   } catch {
     return;
+  }
+}
+
+function validateEmailAddress(email: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  if (!normalizedEmail) {
+    throw new AuthServiceError('Email is required to reset your password.', 'validation', {
+      email: 'Email is required.',
+    });
+  }
+
+  if (!emailPattern.test(normalizedEmail)) {
+    throw new AuthServiceError('Enter a valid email address.', 'validation', {
+      email: 'Valid email is required.',
+    });
+  }
+
+  return normalizedEmail;
+}
+
+export async function requestPasswordReset(email: string) {
+  const normalizedEmail = validateEmailAddress(email);
+
+  if (USE_MOCK_AUTH) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return;
+  }
+
+  let response: Response;
+  let payload: ApiSuccess<never> | ApiFailure | null;
+
+  try {
+    ({ response, payload } = await requestApiJson<never>(AUTH_PASSWORD_RESET_REQUEST_PATH, {
+      method: 'POST',
+      body: {
+        email: normalizedEmail,
+      },
+    }));
+  } catch {
+    throw new AuthServiceError('Network error. Unable to request password reset.', 'network');
+  }
+
+  if (!response.ok) {
+    throw new AuthServiceError(
+      getApiErrorMessage(payload as ApiFailure | null, 'Unable to request password reset right now. Please try again.'),
+      'api'
+    );
   }
 }

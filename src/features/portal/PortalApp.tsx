@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, useWindowDimensions } from 'react-native';
+import * as Linking from 'expo-linking';
+import { AccessibilityInfo, Animated, Easing, Platform, useWindowDimensions } from 'react-native';
 
 import { useAuth } from '../../lib/auth-context';
 import { fetchCandidateProfile } from '../../services/profile-service';
@@ -16,6 +17,7 @@ import { MyCoursesSection } from '../programs/components/MyCoursesSection';
 import { ProgramsSection } from '../programs/components/ProgramsSection';
 import { SupportSection } from '../support/components/SupportSection';
 import { navGroups } from './config/navigation';
+import { getPathForSection, resolveSectionFromUrl } from './config/deep-linking';
 import { BuddyModal } from './components/BuddyModal';
 import { PortalShell } from './components/PortalShell';
 import { SimpleCenterSection } from './components/SimpleCenterSection';
@@ -68,6 +70,43 @@ export function PortalApp() {
 
     void loadProfile();
   }, [status, user?.id, loadProfile]);
+
+  useEffect(() => {
+    const applyDeepLink = (url: string) => {
+      const targetSection = resolveSectionFromUrl(url);
+
+      if (targetSection) {
+        setActiveSection(targetSection);
+      }
+    };
+
+    void Linking.getInitialURL().then((initialUrl) => {
+      if (initialUrl) {
+        applyDeepLink(initialUrl);
+      }
+    });
+
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      applyDeepLink(url);
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') {
+      return;
+    }
+
+    const path = getPathForSection(activeSection);
+    const nextPathname = path ? `/${path}` : '/';
+
+    if (window.location.pathname !== nextPathname) {
+      window.history.replaceState({}, '', nextPathname);
+    }
+  }, [activeSection]);
 
   const openProgram = () => setActiveSection('program-detail');
   const openProfile = () => setActiveSection('profile');

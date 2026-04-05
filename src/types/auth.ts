@@ -2,9 +2,11 @@ export type AuthUser = {
   id: string;
   email: string;
   name: string;
-  role: string;
+  role: UserRole;
   pathway?: string;
 };
+
+export type UserRole = 'Candidate' | 'Admin' | 'Mentor' | 'Support';
 
 export type AuthSession = {
   user: AuthUser;
@@ -15,6 +17,11 @@ export type AuthSession = {
 export type LoginCredentials = {
   email: string;
   password: string;
+};
+
+export type LoginOptions = {
+  rememberMe: boolean;
+  enableBiometricUnlock: boolean;
 };
 
 export type LoginField = keyof LoginCredentials;
@@ -55,4 +62,4 @@ export type LoginResult =
       maskedEmail: string;
     };
 
-export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'two-factor';
+export type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'two-factor' | 'biometric-locked';
